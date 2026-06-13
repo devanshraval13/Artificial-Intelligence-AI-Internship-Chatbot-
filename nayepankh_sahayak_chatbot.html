@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NayePankh Sahayak — AI Assistant</title>
+<style>
+  :root{
+    --blue:#1F4E79;
+    --accent:#2E75B6;
+    --light:#D9E8F5;
+    --bg:#f4f7fb;
+  }
+  *{box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif;}
+  body{margin:0;background:var(--bg);display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;}
+  .app{width:100%;max-width:430px;background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(31,78,121,0.18);overflow:hidden;display:flex;flex-direction:column;height:640px;}
+  .header{background:linear-gradient(135deg,var(--blue),var(--accent));color:#fff;padding:16px 18px;display:flex;align-items:center;gap:10px;}
+  .header .logo{width:38px;height:38px;border-radius:50%;background:#fff;color:var(--blue);display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:18px;}
+  .header .titles h1{margin:0;font-size:16px;}
+  .header .titles p{margin:2px 0 0;font-size:12px;opacity:0.85;}
+  .messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--bg);}
+  .msg{max-width:80%;padding:10px 14px;border-radius:14px;font-size:14px;line-height:1.4;white-space:pre-wrap;}
+  .msg.bot{background:#fff;border:1px solid var(--light);align-self:flex-start;color:#333;border-bottom-left-radius:4px;}
+  .msg.user{background:var(--accent);color:#fff;align-self:flex-end;border-bottom-right-radius:4px;}
+  .quick{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px;}
+  .quick button{background:var(--light);border:1px solid var(--accent);color:var(--blue);border-radius:20px;padding:7px 12px;font-size:12.5px;cursor:pointer;transition:0.15s;}
+  .quick button:hover{background:var(--accent);color:#fff;}
+  .inputbar{display:flex;border-top:1px solid #eee;padding:10px;gap:8px;background:#fff;}
+  .inputbar input{flex:1;border:1px solid #ddd;border-radius:20px;padding:10px 14px;font-size:14px;outline:none;}
+  .inputbar input:focus{border-color:var(--accent);}
+  .inputbar button{background:var(--blue);color:#fff;border:none;border-radius:20px;padding:10px 18px;font-size:14px;cursor:pointer;}
+  .inputbar button:disabled{opacity:0.5;cursor:not-allowed;}
+  .typing{font-size:12px;color:#999;padding:0 16px 8px;}
+  .footer-note{font-size:10.5px;color:#999;text-align:center;padding:6px 10px 10px;}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="logo">NP</div>
+    <div class="titles">
+      <h1>NayePankh Sahayak</h1>
+      <p>AI Assistant • NayePankh Foundation</p>
+    </div>
+  </div>
+  <div class="messages" id="messages"></div>
+  <div class="quick" id="quickReplies"></div>
+  <div class="typing" id="typing" style="display:none;">Sahayak is typing...</div>
+  <div class="inputbar">
+    <input id="userInput" type="text" placeholder="Type your message..." onkeydown="if(event.key==='Enter')sendMessage()">
+    <button id="sendBtn" onclick="sendMessage()">Send</button>
+  </div>
+  <div class="footer-note">Prototype for AI Internship — Option 2 | Powered by Claude AI</div>
+</div>
+
+<script>
+// ---------- Knowledge base about NayePankh Foundation ----------
+const KNOWLEDGE_BASE = `
+NayePankh Foundation is a UP Government registered NGO, also registered under 80G and 12A of the
+Indian Income Tax Act (so donations are tax-exempt for donors). It was started during the COVID-19
+pandemic to help people through tough times, and has since grown into one of the biggest student-led
+NGOs in India, with operations in Kanpur, Ghaziabad and other cities.
+
+Mission: "Think global, act local" — uplifting underprivileged communities through food distribution,
+sanitary napkin distribution and menstrual hygiene awareness for women and youth, clothing donations,
+and education support. The Foundation has helped over 2 lakh (200,000) underprivileged people so far,
+and has trained more than 30,000 student interns.
+
+Founder & President: Prashant Shukla.
+
+How to donate: Visit the Donate page on nayepankh.com. Donations can be made via the listed payment
+methods on that page. All donations are eligible for tax exemption under Section 80G of the Income Tax
+Act — donors should request a receipt for tax purposes. Even small contributions (money, skills, or
+time) are welcome.
+
+Volunteering / Internships: NayePankh runs one of India's largest student internship programmes
+(certificates provided on completion). Interns help with content creation, social media, fundraising,
+ground activities (food/cloth distribution drives), and awareness campaigns. Internships are usually
+listed on platforms like Internshala as well as through the Foundation's social channels.
+
+Certificates: Interns and volunteers who complete their assigned work receive an official certificate
+from NayePankh Foundation, which can be used for resumes and LinkedIn profiles.
+
+Recognition: NayePankh Foundation has been featured in The Pioneer, Dainik Jagran, and Hindustan
+newspapers, among others.
+
+Contact: Email contact@nayepankh.com | Phone/WhatsApp +91-8318500748.
+Social media: Instagram, Facebook, LinkedIn, Twitter/X and YouTube — all under "NayePankh Foundation".
+
+Areas of work / interest categories interns can choose from: Content Writing & Social Media,
+Graphic Design, Fundraising & Outreach, Ground/Field Activities (food & cloth distribution),
+Teaching/Education support, Photography & Video.
+`;
+
+const SYSTEM_PROMPT = `You are "NayePankh Sahayak", a friendly AI assistant for NayePankh Foundation,
+a UP Govt registered NGO (80G & 12A) based in Kanpur, India. Use ONLY the following knowledge base to
+answer questions. Be warm, concise (2-4 sentences), and helpful. If asked something outside this
+knowledge base, politely say you don't have that detail and suggest contacting the team at
+contact@nayepankh.com or +91-8318500748. Reply in the same language the user writes in (English or
+Hindi/Hinglish). Do not invent facts not present in the knowledge base.
+
+KNOWLEDGE BASE:
+${KNOWLEDGE_BASE}`;
+
+// ---------- Conversation memory ----------
+let conversation = []; // {role, content} for API
+let visitorProfile = { name: null, city: null, interest: null, availability: null };
+
+// Multi-step workflow state
+let workflow = null; // null | {type:'volunteer', step:n}
+
+const messagesEl = document.getElementById('messages');
+const quickEl = document.getElementById('quickReplies');
+const typingEl = document.getElementById('typing');
+const inputEl = document.getElementById('userInput');
+const sendBtn = document.getElementById('sendBtn');
+
+function addMessage(text, sender){
+  const div = document.createElement('div');
+  div.className = 'msg ' + sender;
+  div.textContent = text;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function setQuickReplies(options){
+  quickEl.innerHTML = '';
+  options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.textContent = opt;
+    btn.onclick = () => { handleUserInput(opt); };
+    quickEl.appendChild(btn);
+  });
+}
+
+function setTyping(on){
+  typingEl.style.display = on ? 'block' : 'none';
+  sendBtn.disabled = on;
+}
+
+// ---------- Volunteer / Internship multi-step workflow ----------
+const VOLUNTEER_STEPS = [
+  { key: 'name', question: "Great! Let's get you started as a volunteer/intern. First, what's your name?" },
+  { key: 'city', question: (p)=>`Nice to meet you, ${p.name}! Which city are you based in?` },
+  { key: 'interest', question: "Thanks! Which area interests you most — Content & Social Media, Graphic Design, Fundraising & Outreach, Field Activities, Teaching/Education, or Photography & Video?" },
+  { key: 'availability', question: "Got it. Roughly how many hours per week can you contribute?" },
+];
+
+function startVolunteerWorkflow(){
+  workflow = { type: 'volunteer', step: 0 };
+  visitorProfile = { name: visitorProfile.name, city: null, interest: null, availability: null };
+  const q = VOLUNTEER_STEPS[0].question;
+  addMessage(typeof q === 'function' ? q(visitorProfile) : q, 'bot');
+  setQuickReplies([]);
+}
+
+function continueVolunteerWorkflow(userText){
+  const step = VOLUNTEER_STEPS[workflow.step];
+  visitorProfile[step.key] = userText.trim();
+  workflow.step++;
+
+  if (workflow.step < VOLUNTEER_STEPS.length){
+    const next = VOLUNTEER_STEPS[workflow.step];
+    const q = typeof next.question === 'function' ? next.question(visitorProfile) : next.question;
+    setTyping(true);
+    setTimeout(()=>{ setTyping(false); addMessage(q, 'bot'); }, 500);
+  } else {
+    // Workflow complete - summarise
+    const summary =
+`Thank you, ${visitorProfile.name}! Here's a summary of your volunteer profile:
+• Name: ${visitorProfile.name}
+• City: ${visitorProfile.city}
+• Area of interest: ${visitorProfile.interest}
+• Availability: ${visitorProfile.availability}
+
+Our team will reach out to you at contact@nayepankh.com's end via the details you share on our internship form. Meanwhile, would you like to know more about certificates or how donations work?`;
+    setTyping(true);
+    setTimeout(()=>{
+      setTyping(false);
+      addMessage(summary, 'bot');
+      setQuickReplies(['How do certificates work?', 'How can I donate?', 'Tell me about NayePankh']);
+    }, 600);
+    workflow = null;
+  }
+}
+
+// ---------- Intent shortcuts (quick replies) ----------
+function handleQuickIntent(text){
+  const lower = text.toLowerCase();
+  if (lower.includes('volunteer') || lower.includes('intern')){
+    addMessage(text, 'user');
+    if (!visitorProfile.name){
+      addMessage("I'd love to help you join us! Before we start — what's your name?", 'bot');
+      workflow = { type:'volunteer_name_pending' };
+    } else {
+      startVolunteerWorkflow();
+    }
+    return true;
+  }
+  return false;
+}
+
+// ---------- Sending messages ----------
+async function sendMessage(){
+  const text = inputEl.value.trim();
+  if (!text) return;
+  inputEl.value = '';
+  handleUserInput(text);
+}
+
+async function handleUserInput(text){
+  // Handle pending name capture before volunteer workflow
+  if (workflow && workflow.type === 'volunteer_name_pending'){
+    addMessage(text, 'user');
+    visitorProfile.name = text.trim();
+    startVolunteerWorkflow();
+    return;
+  }
+
+  // If mid-workflow, continue it
+  if (workflow && workflow.type === 'volunteer'){
+    addMessage(text, 'user');
+    continueVolunteerWorkflow(text);
+    return;
+  }
+
+  // Check for quick intents (volunteer/intern trigger)
+  if (handleQuickIntent(text)) return;
+
+  // Otherwise -> normal AI chat with memory
+  addMessage(text, 'user');
+  setQuickReplies([]);
+  conversation.push({ role: 'user', content: text });
+  setTyping(true);
+
+  try {
+    const reply = await callClaude(conversation);
+    conversation.push({ role: 'assistant', content: reply });
+    setTyping(false);
+    addMessage(reply, 'bot');
+  } catch (err){
+    setTyping(false);
+    addMessage("Sorry, I'm having trouble connecting right now. Please reach us at contact@nayepankh.com or +91-8318500748.", 'bot');
+    console.error(err);
+  }
+}
+
+// ---------- Gemini API call ----------
+// PASTE YOUR NEW (NOT-COMPROMISED) GEMINI API KEY BELOW.
+// Get one at https://aistudio.google.com/app/apikey
+const GEMINI_API_KEY = "PASTE_YOUR_NEW_GEMINI_API_KEY_HERE";
+const GEMINI_MODEL = "gemini-2.5-flash";
+
+async function callClaude(history){
+  // (kept function name "callClaude" so the rest of the code doesn't need changing)
+
+  // Inject lightweight memory context as a system note
+  let memoryNote = '';
+  if (visitorProfile.name) memoryNote += `The visitor's name is ${visitorProfile.name}. `;
+  if (visitorProfile.city) memoryNote += `They are based in ${visitorProfile.city}. `;
+  if (visitorProfile.interest) memoryNote += `They are interested in ${visitorProfile.interest}. `;
+
+  const systemInstruction = SYSTEM_PROMPT + (memoryNote ? `\n\nVisitor info you already know: ${memoryNote}` : '');
+
+  // Convert our {role:'user'|'assistant', content:string} history into Gemini's
+  // {role:'user'|'model', parts:[{text}]} format.
+  const contents = history.map(m => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: m.content }]
+  }));
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: contents,
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      generationConfig: { maxOutputTokens: 1000 }
+    })
+  });
+
+  if (!response.ok){
+    const errText = await response.text();
+    throw new Error(`Gemini API error ${response.status}: ${errText}`);
+  }
+
+  const data = await response.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  return text ? text : "I'm not sure how to respond to that — please contact contact@nayepankh.com for help.";
+}
+
+// ---------- Init ----------
+window.onload = () => {
+  addMessage("Namaste! 🙏 I'm Sahayak, the AI assistant for NayePankh Foundation. How can I help you today?", 'bot');
+  setQuickReplies(['Donate', 'Volunteer / Intern', 'Certificates & Trust', 'Contact Us']);
+};
+</script>
+</body>
+</html>
